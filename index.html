@@ -789,7 +789,7 @@
 const token = new URLSearchParams(location.search).get('t') || '';
 // Trang online: bản dựng của trang (tools/publish-remote.sh thay chuỗi này). Có bản mới thì tự tải lại,
 // vì GitHub Pages cho trình duyệt / app trên màn hình chính giữ bản cũ tới 10 phút.
-const PAGE_BUILD = '20261231225231';
+const PAGE_BUILD = '20261231230552';
 async function checkPageUpdate() {
   if (PAGE_BUILD.startsWith('__')) return;
   try {
@@ -1701,8 +1701,9 @@ $('tvCard').addEventListener('click', async (e) => {
     case 'sleep':
       if (!confirm('Tắt màn hình tivi? Muốn bật lại phải dùng điều khiển tivi.')) return;
       return tvCommand({ action: 'sleep' }, false);
-    case 'voldown': return tvCommand({ action: 'volume', level: Math.max(0, (tv.volume || 0) - Math.max(1, Math.round((tv.volumeMax || 30) / 15))) });
-    case 'volup': return tvCommand({ action: 'volume', level: Math.min(tv.volumeMax || 100, (tv.volume || 0) + Math.max(1, Math.round((tv.volumeMax || 30) / 15))) });
+    // Mỗi lần bấm 1 nấc như remote (tivi Sony thang 0–100, thường nghe ở 5–20); tivi tự cộng từ mức hiện tại.
+    case 'voldown': return tvCommand({ action: 'volume', delta: -1 });
+    case 'volup': return tvCommand({ action: 'volume', delta: 1 });
     case 'preset': $('tvMsg').value = b.dataset.text; return tvCommand({ action: 'message', text: b.dataset.text, pause: msgPause() }, false);
     case 'send': {
       const text = $('tvMsg').value.trim();
