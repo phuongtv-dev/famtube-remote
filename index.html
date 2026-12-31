@@ -789,7 +789,7 @@
 const token = new URLSearchParams(location.search).get('t') || '';
 // Trang online: bản dựng của trang (tools/publish-remote.sh thay chuỗi này). Có bản mới thì tự tải lại,
 // vì GitHub Pages cho trình duyệt / app trên màn hình chính giữ bản cũ tới 10 phút.
-const PAGE_BUILD = '20261231230552';
+const PAGE_BUILD = '20261231231225';
 async function checkPageUpdate() {
   if (PAGE_BUILD.startsWith('__')) return;
   try {
@@ -1602,6 +1602,7 @@ function renderTv() {
   const hist = (tv.history || []).slice(0, 15);
   setHTML($('tvCard'), `<div class="card stack">
     ${locked ? `<div class="locked-banner">🔒<span class="grow">Tivi đang khóa đến ${fmtClock(tv.lockUntil)}</span><button class="primary" data-tv="unlock" style="height:34px">Mở khóa</button></div>` : ''}
+    ${tv.updateVersion ? `<div class="locked-banner" style="background:var(--accent-soft); border-color:transparent">⬆️<span class="grow"><b>Có bản mới ${esc(tv.updateVersion)}</b><span class="sub" style="display:block">Tivi đang dùng ${esc(tv.appVersion || '')} · bấm cài rồi xác nhận bằng remote</span></span><button class="primary" data-tv="update" style="height:34px">Cài lên tivi</button></div>` : ''}
     ${now}
     <div class="ctrl">
       <button data-tv="pause"><b>❚❚</b>Tạm dừng</button>
@@ -1632,6 +1633,7 @@ function renderTv() {
         <div class="sub">${fmtClock(h.at)} · ${esc(h.channel || 'chưa rõ kênh')}</div>
         ${chActions(h.channel, true)}
       </div>`).join('')}</div></details>` : ''}
+    ${tv.appVersion ? `<div class="row sub" style="gap:8px"><span class="grow">FamTube ${esc(tv.appVersion)} trên tivi</span><button data-tv="updatecheck" style="height:32px; font-size:13px">Kiểm tra bản mới</button></div>` : ''}
   </div>`);
 }
 let histOpen = false;   // giữ mục "Đã xem gần đây" đang mở khi trang tự làm mới
@@ -1702,6 +1704,8 @@ $('tvCard').addEventListener('click', async (e) => {
       if (!confirm('Tắt màn hình tivi? Muốn bật lại phải dùng điều khiển tivi.')) return;
       return tvCommand({ action: 'sleep' }, false);
     // Mỗi lần bấm 1 nấc như remote (tivi Sony thang 0–100, thường nghe ở 5–20); tivi tự cộng từ mức hiện tại.
+    case 'updatecheck': toast('Đang hỏi bản mới… (tải về có thể mất nửa phút)'); return tvCommand({ action: 'update-check' });
+    case 'update': return tvCommand({ action: 'update' }, false);
     case 'voldown': return tvCommand({ action: 'volume', delta: -1 });
     case 'volup': return tvCommand({ action: 'volume', delta: 1 });
     case 'preset': $('tvMsg').value = b.dataset.text; return tvCommand({ action: 'message', text: b.dataset.text, pause: msgPause() }, false);
