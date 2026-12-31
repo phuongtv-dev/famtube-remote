@@ -789,7 +789,7 @@
 const token = new URLSearchParams(location.search).get('t') || '';
 // Trang online: bản dựng của trang (tools/publish-remote.sh thay chuỗi này). Có bản mới thì tự tải lại,
 // vì GitHub Pages cho trình duyệt / app trên màn hình chính giữ bản cũ tới 10 phút.
-const PAGE_BUILD = '20261231223158';
+const PAGE_BUILD = '20261231225231';
 async function checkPageUpdate() {
   if (PAGE_BUILD.startsWith('__')) return;
   try {
@@ -1540,6 +1540,9 @@ $('todayKids').addEventListener('click', async (e) => {
 
 // ================= Tivi: đang phát & điều khiển =================
 const MSG_PRESETS = ['Xuống ăn cơm nhé!', 'Đi ngủ thôi!', 'Làm bài tập nào!', 'Tắt tivi nhé!'];
+// "Tạm dừng video khi nhắn": nhớ theo điện thoại, mặc định bật.
+const MSG_PAUSE_STORE = 'famtubeMsgPause';
+function msgPause() { return store(MSG_PAUSE_STORE) !== '0'; }
 function fmtClock(ms) { return new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }
 function fmtDur(sec) { const m = Math.floor(sec / 60), s = sec % 60; return `${m}:${String(s).padStart(2, '0')}`; }
 // Nút cho một kênh vừa xem: thêm vào FamTube (chọn nhóm) / chặn trong YouTube. Chỉ có tên kênh (YouTube không cho mã kênh).
@@ -1616,6 +1619,7 @@ function renderTv() {
       <div class="field" style="margin-bottom:6px">Nhắn lên tivi</div>
       <div class="row"><input type="text" id="tvMsg" class="grow" maxlength="120" placeholder="Khoa ơi, …" autocomplete="off"><button class="primary" data-tv="send">Gửi</button></div>
       <div class="chips" style="margin-top:8px">${MSG_PRESETS.map((m) => `<button data-tv="preset" data-text="${esc(m)}">${esc(m)}</button>`).join('')}</div>
+      <label class="row" style="margin-top:10px; gap:10px; font-size:14px"><input type="checkbox" class="switch" id="msgPause"${msgPause() ? ' checked' : ''}><span class="grow">Tạm dừng video khi nhắn</span></label>
     </div>
     ${locked ? '' : timerHtml(tv)}
     ${locked ? '' : `<div>
@@ -1637,6 +1641,7 @@ function histPicked() {
 }
 $('tvCard').addEventListener('toggle', (e) => { if (e.target.id === 'histBox') histOpen = e.target.open; }, true);
 $('tvCard').addEventListener('change', (e) => {
+  if (e.target.id === 'msgPause') return store(MSG_PAUSE_STORE, e.target.checked ? '1' : '0');
   if (!e.target.dataset || e.target.dataset.histCh === undefined) return;
   const n = histPicked().length;
   $('histBlock').style.display = n ? '' : 'none';
@@ -1698,11 +1703,11 @@ $('tvCard').addEventListener('click', async (e) => {
       return tvCommand({ action: 'sleep' }, false);
     case 'voldown': return tvCommand({ action: 'volume', level: Math.max(0, (tv.volume || 0) - Math.max(1, Math.round((tv.volumeMax || 30) / 15))) });
     case 'volup': return tvCommand({ action: 'volume', level: Math.min(tv.volumeMax || 100, (tv.volume || 0) + Math.max(1, Math.round((tv.volumeMax || 30) / 15))) });
-    case 'preset': $('tvMsg').value = b.dataset.text; return tvCommand({ action: 'message', text: b.dataset.text }, false);
+    case 'preset': $('tvMsg').value = b.dataset.text; return tvCommand({ action: 'message', text: b.dataset.text, pause: msgPause() }, false);
     case 'send': {
       const text = $('tvMsg').value.trim();
       if (!text) return toast('Nhập nội dung muốn nhắn', true);
-      return tvCommand({ action: 'message', text }, false).then(() => { $('tvMsg').value = ''; });
+      return tvCommand({ action: 'message', text, pause: msgPause() }, false).then(() => { $('tvMsg').value = ''; });
     }
     case 'lock':
       if (!confirm(`Khóa tivi ${b.textContent.replace('🔒', '').trim()}? Mọi app sẽ bị chặn, chỉ mở được bằng PIN hoặc từ đây.`)) return;
