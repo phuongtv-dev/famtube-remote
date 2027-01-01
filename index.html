@@ -426,10 +426,38 @@
   #toast { position:fixed; left:16px; right:16px; bottom:calc(var(--tabbar) + 20px + env(safe-area-inset-bottom)); z-index:60; background:#1B1A3D; color:#fff;
            padding:13px 16px; border-radius:14px; font-size:14px; font-weight:500; display:none; box-shadow:0 8px 24px rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.08); }
   #toast.err { background:#C2414B; }
+  #toast .ti { display:inline-flex; width:20px; height:20px; border-radius:50%; align-items:center; justify-content:center; margin-right:10px;
+               background:rgba(255,255,255,.18); font-size:12px; font-weight:800; vertical-align:-4px; }
+  #toast.show { animation:toastIn .22s ease-out; }
+  @keyframes toastIn { from { opacity:0; transform:translateY(10px); } }
+  /* Hộp xác nhận (thay await ask() của trình duyệt) */
+  #ask { position:fixed; inset:0; z-index:90; display:none; align-items:flex-end; justify-content:center; padding:16px;
+         padding-bottom:calc(16px + env(safe-area-inset-bottom)); background:rgba(14,14,28,.45);
+         -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  #ask.show { display:flex; animation:askFade .18s ease-out; }
+  #ask .box { width:100%; max-width:420px; background:var(--card); color:var(--ink); border-radius:22px; padding:22px 20px 16px;
+              box-shadow:0 20px 60px rgba(0,0,0,.35); animation:askUp .22s ease-out; }
+  #ask .ic { width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:22px;
+             background:var(--accent-soft); margin-bottom:12px; }
+  #ask.danger .ic { background:var(--warm-soft); }
+  #ask .msg { font-size:16px; line-height:1.45; font-weight:600; white-space:pre-line; }
+  #ask .sub { font-size:14px; line-height:1.45; color:var(--muted); white-space:pre-line; margin-top:6px; }
+  #ask .row { display:flex; gap:10px; margin-top:20px; }
+  #ask .row button { flex:1; }
+  #ask .no { background:var(--soft2); color:var(--ink); }
+  #ask .yes { background:var(--grad); color:#fff; }
+  #ask.danger .yes { background:var(--grad-danger); }
+  @keyframes askFade { from { opacity:0; } }
+  @keyframes askUp { from { transform:translateY(24px); opacity:0; } }
+  @media (min-width:600px) { #ask { align-items:center; } }
   #busy { position:fixed; left:50%; transform:translateX(-50%); top:calc(max(14px,env(safe-area-inset-top)) + 46px); z-index:50; display:none; align-items:center; gap:10px;
           padding:8px 14px; border-radius:999px; background:#2741F1; color:#fff; font-size:13px; font-weight:600; box-shadow:0 6px 20px rgba(39,65,241,.35); white-space:nowrap; }
   #busy .spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
+  .spin.dark { display:inline-block; width:18px; height:18px; border:2.5px solid var(--accent-soft); border-top-color:var(--accent); border-radius:50%;
+               animation:spin .8s linear infinite; flex:none; }
+  #tvUpdate.flash { animation:flashUp 1.6s ease-out; }
+  @keyframes flashUp { 0%,40% { box-shadow:0 0 0 4px var(--accent); } 100% { box-shadow:0 0 0 0 transparent; } }
   body.busy main button, body.busy main input, body.busy main select, body.busy .savebar button { pointer-events:none; opacity:.5; }
   @media (prefers-reduced-motion: reduce) { *, body::before { animation:none !important; transition:none !important; } }
 </style>
@@ -781,6 +809,9 @@
 </nav>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="ask" role="dialog" aria-modal="true"><div class="box"><div class="ic" id="askIc"></div>
+  <div class="msg" id="askMsg"></div><div class="sub" id="askSub"></div>
+  <div class="row"><button type="button" class="no" id="askNo">Hủy</button><button type="button" class="yes" id="askYes">Đồng ý</button></div></div></div>
 <div id="busy" role="status" aria-live="polite"><span class="spin"></span><span id="busyText"></span></div>
 
 <!-- Chỉ có trên trang online (GitHub Pages): repo hộp thư lệnh. Trên tivi file này không có. -->
@@ -789,7 +820,7 @@
 const token = new URLSearchParams(location.search).get('t') || '';
 // Trang online: bản dựng của trang (tools/publish-remote.sh thay chuỗi này). Có bản mới thì tự tải lại,
 // vì GitHub Pages cho trình duyệt / app trên màn hình chính giữ bản cũ tới 10 phút.
-const PAGE_BUILD = '20261231231225';
+const PAGE_BUILD = '20270101130919';
 async function checkPageUpdate() {
   if (PAGE_BUILD.startsWith('__')) return;
   try {
@@ -992,12 +1023,44 @@ async function apiCall(method, path, body) {
 let toastTimer;
 function toast(msg, isErr) {
   const t = $('toast');
-  t.textContent = msg;
-  t.className = isErr ? 'err' : '';
+  t.innerHTML = `<span class="ti">${isErr ? '!' : '✓'}</span>`;
+  t.append(msg);
+  t.className = '';
+  void t.offsetWidth;   // chạy lại hiệu ứng hiện khi toast nối tiếp nhau
+  t.className = (isErr ? 'err ' : '') + 'show';
   t.style.display = 'block';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.style.display = 'none'), 3000);
 }
+
+// Hộp xác nhận cùng kiểu trang (thay await ask() của trình duyệt). Dòng đầu là câu hỏi, các dòng sau là chú thích.
+// Việc xóa/khóa/chặn... hiện nút đỏ. Trả về Promise<boolean>.
+let askDone = null;
+function ask(text) {
+  const [msg, ...rest] = String(text).split('\n');
+  const verb = (msg.match(/^(Xóa|Chặn|Khóa|Tắt|Khôi phục|Phạt|Bỏ phạt|Bỏ|Cho phép)/) || [])[1];
+  const danger = !!verb && verb !== 'Cho phép';
+  const box = $('ask');
+  box.classList.toggle('danger', danger);
+  $('askIc').textContent = danger ? '⚠️' : '💬';
+  $('askMsg').textContent = msg;
+  $('askSub').textContent = rest.join('\n');
+  $('askSub').style.display = rest.length ? '' : 'none';
+  $('askYes').textContent = verb || (/Tiếp tục\?$/.test(msg) ? 'Tiếp tục' : 'Đồng ý');
+  if (askDone) askDone(false);
+  box.classList.add('show');
+  setTimeout(() => $('askYes').focus(), 50);
+  return new Promise((resolve) => { askDone = resolve; });
+}
+function closeAsk(ok) {
+  $('ask').classList.remove('show');
+  const done = askDone; askDone = null;
+  if (done) done(ok);
+}
+$('askYes').addEventListener('click', () => closeAsk(true));
+$('askNo').addEventListener('click', () => closeAsk(false));
+$('ask').addEventListener('click', (e) => { if (e.target.id === 'ask') closeAsk(false); });
+document.addEventListener('keydown', (e) => { if (askDone && e.key === 'Escape') closeAsk(false); });
 
 let extras = null, extrasDirty = false;   // bản nháp các luật thêm (từ khóa, lịch, nghỉ mắt...)
 function updateSaveBar() {
@@ -1190,7 +1253,7 @@ function renderSearch(channels, remaining) {
 }
 
 // Sửa nhóm (bản nháp, bấm Lưu mới ghi vào tivi)
-$('groups').addEventListener('click', (e) => {
+$('groups').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
   const i = Number(btn.closest('[data-i]').dataset.i);
@@ -1204,7 +1267,7 @@ $('groups').addEventListener('click', (e) => {
   if (act === 'up' && i > 0) [groups[i - 1], groups[i]] = [groups[i], groups[i - 1]];
   else if (act === 'down' && i < groups.length - 1) [groups[i + 1], groups[i]] = [groups[i], groups[i + 1]];
   else if (act === 'hidden' || act === 'locked') groups[i][act] = !groups[i][act];
-  else if (act === 'del') { if (!confirm(`Xóa nhóm “${groups[i].name}”? Kênh trong nhóm vẫn giữ.`)) return; groups.splice(i, 1); }
+  else if (act === 'del') { if (!await ask(`Xóa nhóm “${groups[i].name}”? Kênh trong nhóm vẫn giữ.`)) return; groups.splice(i, 1); }
   else return;
   setDirty(true); render();
 });
@@ -1242,7 +1305,7 @@ $('addBtn').addEventListener('click', async () => {
   if (!input) return toast('Hãy nhập link, @tên kênh hoặc từ khóa', true);
 
   if (looksDirect(input)) {
-    if (dirty && !confirm('Bạn có thay đổi nhóm chưa lưu. Thêm kênh sẽ bỏ các thay đổi đó. Tiếp tục?')) return;
+    if (dirty && !await ask('Bạn có thay đổi nhóm chưa lưu. Thêm kênh sẽ bỏ các thay đổi đó. Tiếp tục?')) return;
     const gid = $('addGroup').value;
     $('addBtn').disabled = true;
     try {
@@ -1387,7 +1450,7 @@ async function handleApproveFromQr() {
   if (!id) return;
   showTab('today');
   const title = cfg.approval && cfg.approval.id === id ? `“${cfg.approval.title}”` : 'yêu cầu đang chờ';
-  if (confirm(`Cho phép ${title} trên tivi?`)) await sendApproval(id, true);
+  if (await ask(`Cho phép ${title} trên tivi?`)) await sendApproval(id, true);
 }
 
 // 7 ngày gần nhất: mỗi con một hàng cột cùng thang (so được giữa các con), vạch đứt = giới hạn ngày thường.
@@ -1507,14 +1570,14 @@ $('todayKids').addEventListener('click', async (e) => {
     if (btn.dataset.today === 'penaltyGo') {
       const min = Number(btn.dataset.min);
       const reason = card.querySelector('.pen-reason').value.trim();
-      if (!confirm(`Phạt ${name} trừ ${min} phút hôm nay?${reason ? '\nLý do: ' + reason : ''}\nTivi sẽ báo ngay cho con.`)) return;
+      if (!await ask(`Phạt ${name} trừ ${min} phút hôm nay?${reason ? '\nLý do: ' + reason : ''}\nTivi sẽ báo ngay cho con.`)) return;
       btn.disabled = true;
       await api('PUT', '/api/settings', { grant: id, grantMin: -min, penalty: true, reason });
       card.querySelector('.pen-panel')?.remove();
       toast(`Đã phạt ${name} trừ ${min} phút`);
     } else if (btn.dataset.today === 'unpenalty') {
       const min = Number(btn.dataset.min || 0);
-      if (!confirm(`Bỏ phạt ${min} phút cho ${name}?`)) return;
+      if (!await ask(`Bỏ phạt ${min} phút cho ${name}?`)) return;
       await api('PUT', '/api/settings', { grant: id, grantMin: min, penalty: true });
       toast(`Đã bỏ phạt cho ${name}`);
     } else if (btn.dataset.today === 'grant') {
@@ -1530,7 +1593,7 @@ $('todayKids').addEventListener('click', async (e) => {
       await api('PUT', '/api/settings', { grant: id, grantMin: -min });
       toast(`Đã bớt ${min} phút thưởng của ${name}`);
     } else {
-      if (!confirm(`Xóa số phút ${name} đã xem hôm nay? Sẽ được xem lại đủ giới hạn ngày.`)) return;
+      if (!await ask(`Xóa số phút ${name} đã xem hôm nay? Sẽ được xem lại đủ giới hạn ngày.`)) return;
       await api('PUT', '/api/settings', { resetUsage: id });
       toast('Đã cho xem lại từ đầu');
     }
@@ -1574,6 +1637,51 @@ function timerHtml(tv) {
     <div class="chips">${[5, 10, 15, 30, 60].map((m) => `<button data-tv="timer" data-min="${m}">⏱ ${m < 60 ? m + ' phút' : '1 giờ'}</button>`).join('')}</div>
   </div>`;
 }
+// ---------- Cập nhật app trên tivi ----------
+// So "0.26.1" với "0.26.0": > 0 nếu a mới hơn b.
+function cmpVer(a, b) {
+  const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+}
+const INSTALL_STORE = 'famtubeInstalling';   // {ver, at}: đã bấm "Cài lên tivi", chờ tivi lên bản mới
+const INSTALL_WAIT_MS = 5 * 60000;
+function installing() {
+  try { const v = JSON.parse(sessionStorage.getItem(INSTALL_STORE)); return v && Date.now() - v.at < INSTALL_WAIT_MS ? v : null; } catch { return null; }
+}
+function updateBanner(tv) {
+  const inst = installing();
+  if (inst && cmpVer(tv.appVersion, inst.ver) < 0)
+    return `<div class="locked-banner" id="tvUpdate" style="background:var(--accent-soft); border-color:transparent"><span class="spin dark"></span><span class="grow"><b>Đang cài bản ${esc(inst.ver)}…</b><span class="sub" style="display:block">Cầm remote bấm <b>Cài đặt</b> trên tivi. Trang tự làm mới khi xong.</span></span></div>`;
+  if (!tv.updateVersion || cmpVer(tv.updateVersion, tv.appVersion) <= 0) return '';
+  return `<div class="locked-banner" id="tvUpdate" style="background:var(--accent-soft); border-color:transparent">⬆️<span class="grow"><b>Có bản mới ${esc(tv.updateVersion)}</b><span class="sub" style="display:block">Tivi đang dùng ${esc(tv.appVersion || '')} · bấm cài rồi xác nhận bằng remote</span></span><button class="primary" data-tv="update" style="height:34px">Cài lên tivi</button></div>`;
+}
+function flashUpdateBanner() {
+  const el = $('tvUpdate');
+  if (!el) return false;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  return true;
+}
+// Sau khi bấm "Cài lên tivi": hỏi trạng thái tivi mỗi 5 giây tới khi tivi báo bản mới (tối đa 5 phút).
+let installPoll = null;
+function watchInstall(ver) {
+  sessionStorage.setItem(INSTALL_STORE, JSON.stringify({ ver, at: Date.now() }));
+  renderTv();
+  clearInterval(installPoll);
+  installPoll = setInterval(async () => {
+    if (!installing()) { clearInterval(installPoll); sessionStorage.removeItem(INSTALL_STORE); renderTv(); return; }
+    const c = REMOTE ? await readState(60000) : await api('GET', '/api/config').catch(() => null);
+    if (!c || !c.tv) return;
+    if (cmpVer(c.tv.appVersion, ver) >= 0) {
+      clearInterval(installPoll);
+      sessionStorage.removeItem(INSTALL_STORE);
+      toast(`Tivi đã lên FamTube ${c.tv.appVersion} 🎉`);
+      load();
+    }
+  }, 5000);
+}
+
 function renderTv() {
   const tv = cfg.tv;
   if (!tv) { setHTML($('tvCard'), ''); return; }
@@ -1602,7 +1710,7 @@ function renderTv() {
   const hist = (tv.history || []).slice(0, 15);
   setHTML($('tvCard'), `<div class="card stack">
     ${locked ? `<div class="locked-banner">🔒<span class="grow">Tivi đang khóa đến ${fmtClock(tv.lockUntil)}</span><button class="primary" data-tv="unlock" style="height:34px">Mở khóa</button></div>` : ''}
-    ${tv.updateVersion ? `<div class="locked-banner" style="background:var(--accent-soft); border-color:transparent">⬆️<span class="grow"><b>Có bản mới ${esc(tv.updateVersion)}</b><span class="sub" style="display:block">Tivi đang dùng ${esc(tv.appVersion || '')} · bấm cài rồi xác nhận bằng remote</span></span><button class="primary" data-tv="update" style="height:34px">Cài lên tivi</button></div>` : ''}
+    ${updateBanner(tv)}
     ${now}
     <div class="ctrl">
       <button data-tv="pause"><b>❚❚</b>Tạm dừng</button>
@@ -1701,11 +1809,23 @@ $('tvCard').addEventListener('click', async (e) => {
     case 'play': return tvCommand({ action: 'play' });
     case 'home': return tvCommand({ action: 'home' });
     case 'sleep':
-      if (!confirm('Tắt màn hình tivi? Muốn bật lại phải dùng điều khiển tivi.')) return;
+      if (!await ask('Tắt màn hình tivi? Muốn bật lại phải dùng điều khiển tivi.')) return;
       return tvCommand({ action: 'sleep' }, false);
     // Mỗi lần bấm 1 nấc như remote (tivi Sony thang 0–100, thường nghe ở 5–20); tivi tự cộng từ mức hiện tại.
-    case 'updatecheck': toast('Đang hỏi bản mới… (tải về có thể mất nửa phút)'); return tvCommand({ action: 'update-check' });
-    case 'update': return tvCommand({ action: 'update' }, false);
+    case 'updatecheck':
+      toast('Đang hỏi bản mới… (tải về có thể mất nửa phút)');
+      await tvCommand({ action: 'update-check' });
+      flashUpdateBanner();
+      return;
+    case 'update': {
+      const ver = tv.updateVersion;
+      try {
+        const r = await api('POST', '/api/tv', { action: 'update' });
+        toast(r.message || 'Đã gửi lên tivi');
+        watchInstall(ver);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     case 'voldown': return tvCommand({ action: 'volume', delta: -1 });
     case 'volup': return tvCommand({ action: 'volume', delta: 1 });
     case 'preset': $('tvMsg').value = b.dataset.text; return tvCommand({ action: 'message', text: b.dataset.text, pause: msgPause() }, false);
@@ -1715,13 +1835,13 @@ $('tvCard').addEventListener('click', async (e) => {
       return tvCommand({ action: 'message', text, pause: msgPause() }, false).then(() => { $('tvMsg').value = ''; });
     }
     case 'lock':
-      if (!confirm(`Khóa tivi ${b.textContent.replace('🔒', '').trim()}? Mọi app sẽ bị chặn, chỉ mở được bằng PIN hoặc từ đây.`)) return;
+      if (!await ask(`Khóa tivi ${b.textContent.replace('🔒', '').trim()}? Mọi app sẽ bị chặn, chỉ mở được bằng PIN hoặc từ đây.`)) return;
       return tvCommand({ action: 'lock', minutes: Number(b.dataset.min) });
     case 'unlock': return tvCommand({ action: 'lock', minutes: 0 });
     case 'timerMode': timerMode = b.dataset.mode; return renderTv();
     case 'timer': {
       const m = Number(b.dataset.min);
-      if (!confirm(`${timerMode === 'sleep' ? 'Tắt' : 'Khóa'} tivi sau ${m} phút? Tivi sẽ báo ngay cho con.`)) return;
+      if (!await ask(`${timerMode === 'sleep' ? 'Tắt' : 'Khóa'} tivi sau ${m} phút? Tivi sẽ báo ngay cho con.`)) return;
       return tvCommand({ action: 'timer', mode: timerMode, minutes: m });
     }
     case 'timerCancel': return tvCommand({ action: 'timer', mode: 'lock', minutes: 0 });
@@ -1800,9 +1920,9 @@ function isBlocked(title) {
   const n = (title || '').trim().toLowerCase();
   return (cfg.blockedChannels || []).some((c) => c.title.trim().toLowerCase() === n);
 }
-function blockChannel(id, title) {
+async function blockChannel(id, title) {
   if (!title || isBlocked(title)) return;
-  if (!confirm(`Chặn kênh “${title}” trong YouTube?`)) return;
+  if (!await ask(`Chặn kênh “${title}” trong YouTube?`)) return;
   saveBlocked([...(cfg.blockedChannels || []), { id: id || '', title }], `Đã chặn “${title}”`);
 }
 function renderBlocked() {
@@ -1926,14 +2046,14 @@ $('schedStudy').addEventListener('click', () => {
   const study = (cfg.groups || []).filter((g) => /toán|tiếng anh|khoa học/i.test(g.name)).map((g) => g.id);
   extras.schedules.push({ days: [1, 2, 3, 4, 5], start: '19:00', end: '20:30', mode: 'study', groupIds: study }); setExtrasDirty(); renderExtras();
 });
-$('schedList').addEventListener('click', (e) => {
+$('schedList').addEventListener('click', async (e) => {
   const box = e.target.closest('[data-sc]'); if (!box) return;
   const sc = extras.schedules[Number(box.dataset.sc)];
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.scMode) sc.mode = b.dataset.scMode;
   else if (b.dataset.scDay) { const d = Number(b.dataset.scDay); sc.days = sc.days.includes(d) ? sc.days.filter((x) => x !== d) : [...sc.days, d].sort(); }
-  else if (b.hasAttribute('data-sc-del')) { if (!confirm('Xóa lịch này?')) return; extras.schedules.splice(Number(box.dataset.sc), 1); }
+  else if (b.hasAttribute('data-sc-del')) { if (!await ask('Xóa lịch này?')) return; extras.schedules.splice(Number(box.dataset.sc), 1); }
   else return;
   setExtrasDirty(); renderExtras();
 });
@@ -2136,8 +2256,8 @@ $('addInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('add
 $('channels').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-del]');
   if (!btn) return;
-  if (!confirm(`Xóa kênh “${btn.dataset.name}” khỏi tivi?`)) return;
-  if (dirty && !confirm('Thay đổi nhóm chưa lưu sẽ bị bỏ. Tiếp tục?')) return;
+  if (!await ask(`Xóa kênh “${btn.dataset.name}” khỏi tivi?`)) return;
+  if (dirty && !await ask('Thay đổi nhóm chưa lưu sẽ bị bỏ. Tiếp tục?')) return;
   try { await api('DELETE', '/api/channels?id=' + encodeURIComponent(btn.dataset.del)); toast('Đã xóa kênh'); await load(); }
   catch (err) { toast(err.message, true); }
 });
@@ -2259,13 +2379,13 @@ $('profiles').addEventListener('click', async (e) => {
     case 'soft': p.strictLimit = false; break;
     case 'strict': p.strictLimit = true; break;
     case 'del':
-      if (!confirm(`Xóa profile “${p.name}”?`)) return;
+      if (!await ask(`Xóa profile “${p.name}”?`)) return;
       profiles.splice(i, 1); break;
     case 'avatar': return openEditor(p, false);
     case 'wallpaper': return openEditor(p, true);
     case 'rmAvatar': case 'rmWallpaper': {
       const wp = btn.dataset.pf === 'rmWallpaper';
-      if (!confirm(wp ? 'Bỏ hình nền của profile này?' : 'Bỏ ảnh đại diện?')) return;
+      if (!await ask(wp ? 'Bỏ hình nền của profile này?' : 'Bỏ ảnh đại diện?')) return;
       try { await api('DELETE', `/api/profiles/${p.id}/${wp ? 'wallpaper' : 'avatar'}`); toast('Đã bỏ ảnh'); await load(); }
       catch (err) { toast(err.message, true); }
       return;
@@ -2432,7 +2552,7 @@ $('restoreBtn').addEventListener('click', async () => {
     if (!f) return;
     let data;
     try { data = JSON.parse(await f.text()); } catch { return toast('File không đọc được', true); }
-    if (!confirm('Khôi phục sẽ ghi đè toàn bộ kênh, nhóm, profile và cài đặt hiện tại trên tivi. Tiếp tục?')) return;
+    if (!await ask('Khôi phục sẽ ghi đè toàn bộ kênh, nhóm, profile và cài đặt hiện tại trên tivi. Tiếp tục?')) return;
     try { await api('POST', '/api/restore', data); toast('Đã khôi phục'); await load(); }
     catch (e) { toast(e.message, true); }
   };
@@ -2519,7 +2639,7 @@ $('cloudBackupBtn').addEventListener('click', async () => {
   catch (e) { toast(e.message, true); }
 });
 $('cloudRestoreBtn').addEventListener('click', async () => {
-  if (!confirm('Khôi phục bản sao lưu trên GitHub? Toàn bộ kênh, nhóm, profile và cài đặt hiện tại trên tivi sẽ bị ghi đè.')) return;
+  if (!await ask('Khôi phục bản sao lưu trên GitHub? Toàn bộ kênh, nhóm, profile và cài đặt hiện tại trên tivi sẽ bị ghi đè.')) return;
   try { await api('POST', '/api/restore-github'); toast('Đã khôi phục từ GitHub'); await load(); }
   catch (e) { toast(e.message, true); }
 });
