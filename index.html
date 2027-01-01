@@ -747,10 +747,19 @@
 
   <div class="section-title">Báo cáo cuối ngày</div>
   <div class="card stack">
-    <div class="note">Gửi lên điện thoại (app ntfy): mỗi con xem bao nhiêu phút, kênh xem nhiều, số lần vào Shorts, video bị chặn.</div>
+    <div class="note">Gửi lên điện thoại (app ntfy): mỗi con xem bao nhiêu phút, kênh xem nhiều, số lần vào Shorts, video bị chặn.
+      Chủ nhật gửi thêm <b>báo cáo tuần</b>: tổng giờ từng con, so với tuần trước, ngày xem nhiều nhất, kênh xem lâu nhất.</div>
     <div class="row"><label class="field grow">Gửi lúc<input type="time" id="repAt"></label>
       <label class="item" style="padding:0; gap:8px; margin-top:20px"><input type="checkbox" class="switch" id="repOn"></label></div>
-    <button id="repNow">Gửi báo cáo hôm nay ngay</button>
+    <div class="row"><button id="repNow" class="grow">Gửi báo cáo hôm nay</button><button id="repWeek" class="grow">Gửi báo cáo tuần</button></div>
+  </div>
+
+  <div class="section-title">Âm lượng khi con xem</div>
+  <div class="card stack">
+    <div class="note">Khi con xem YouTube hoặc app được tính giờ, tivi không to quá mức này (bấm to hơn sẽ tự hạ xuống và báo trên tivi).
+      Người lớn (profile người lớn, mở khóa 2 giờ) và xem truyền hình không bị giới hạn.</div>
+    <label class="field">Âm lượng tối đa<select id="volMax">
+      <option value="0">Không giới hạn</option></select></label>
   </div>
 
     </div>
@@ -820,7 +829,7 @@
 const token = new URLSearchParams(location.search).get('t') || '';
 // Trang online: bản dựng của trang (tools/publish-remote.sh thay chuỗi này). Có bản mới thì tự tải lại,
 // vì GitHub Pages cho trình duyệt / app trên màn hình chính giữ bản cũ tới 10 phút.
-const PAGE_BUILD = '20270101130919';
+const PAGE_BUILD = '20270101133932';
 async function checkPageUpdate() {
   if (PAGE_BUILD.startsWith('__')) return;
   try {
@@ -1724,6 +1733,7 @@ function renderTv() {
       <span class="sub" style="min-width:42px; text-align:center">🔊 ${tv.volume ?? '–'}</span>
       <button data-tv="volup" aria-label="Tăng âm lượng">+</button>
     </div>
+    ${tv.volumeCap ? `<div class="sub" style="margin-top:-6px">Con đang xem: âm lượng tối đa ${tv.volumeCap}</div>` : ''}
     <div>
       <div class="field" style="margin-bottom:6px">Nhắn lên tivi</div>
       <div class="row"><input type="text" id="tvMsg" class="grow" maxlength="120" placeholder="Khoa ơi, …" autocomplete="off"><button class="primary" data-tv="send">Gửi</button></div>
@@ -2017,6 +2027,11 @@ function renderExtras() {
   $('repOn').checked = !!e.reportAt;
   $('repAt').value = e.reportAt || '20:30';
   $('repAt').disabled = !e.reportAt;
+  const vm = e.kidVolumeMax ?? 12;
+  $('volMax').innerHTML = '<option value="0">Không giới hạn</option>' +
+    [...new Set([8, 10, 12, 15, 20, 25, 30, 40, vm].filter(Boolean))].sort((a, b) => a - b)
+      .map((v) => `<option value="${v}">Tối đa ${v}${v === 12 ? ' (gợi ý)' : ''}</option>`).join('');
+  $('volMax').value = String(vm);
 }
 function extrasShape(e) {
   e = e || {};
@@ -2079,6 +2094,10 @@ $('repAt').addEventListener('change', () => { if ($('repOn').checked) { extras.r
 $('repNow').addEventListener('click', async () => {
   try { const r = await api('POST', '/api/report'); toast(r.message || 'Đã gửi'); } catch (e) { toast(e.message, true); }
 });
+$('repWeek').addEventListener('click', async () => {
+  try { const r = await api('POST', '/api/report', { weekly: true }); toast(r.message || 'Đã gửi'); } catch (e) { toast(e.message, true); }
+});
+$('volMax').addEventListener('change', () => { extras.kidVolumeMax = Number($('volMax').value); setExtrasDirty(); });
 $('saveExtras').addEventListener('click', async () => {
   if (extras.schedules.some((x) => !x.start || !x.end || !x.days.length)) return toast('Lịch cần có ngày và giờ bắt đầu, kết thúc', true);
   try { await api('PUT', '/api/extras', extras); extrasDirty = false; toast('Đã lưu luật lên tivi'); await load(); }
